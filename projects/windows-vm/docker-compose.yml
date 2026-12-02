@@ -1,0 +1,59 @@
+# Pinned Windows VM for this omarchy install — run it with ./vm.sh, NOT with
+# `omarchy-windows-vm launch`. Same disk (/storage = ~/.windows), same MAC and
+# SMBIOS data as the omarchy-managed VM, but with:
+#   CPU_MODEL  Skylake-Client-v3  instead of -cpu host (host passthrough)
+#   CPU_FLAGS  -l3-cache          so the guest does not see host-specific L3 size
+#              model=158,stepping=10,model-id=...
+#                               report an 8th gen Core i7-8700 identity instead of
+#                               Skylake (MS supports 8th gen+, and Coffee Lake's
+#                               client ISA is identical to Skylake's, so nothing
+#                               is claimed that the exposed features cannot do)
+#   BOOT_MODE  windows_secure     Secure Boot (SMM=on, Microsoft-key OVMF) plus a
+#                               vTPM 2.0 whose state is /storage/windows_secure.tpm
+#   UUID       fixed              instead of QEMU's random per-boot SMBIOS UUID
+#
+# windows_secure uses its own firmware/NVRAM files (windows_secure.rom/.vars) next
+# to the old plain ones, which are left untouched: deleting the BOOT_MODE line and
+# restarting goes back to the previous firmware state.
+#
+# The brand string cannot contain spaces: qemus/qemu builds ARGS as a string and
+# word-splits it on exec, so "i7-8700 CPU @ 3.20GHz" would arrive as 5 arguments.
+# Do not change CPU_CORES, RAM_SIZE, DISK_SIZE, CPU_MODEL, UUID or MAC after
+# activating Windows: each one is part of what Windows treats as "the machine".
+#
+# No secret in this file: PASSWORD interpolates $WINDOWS_PASSWORD, which comes
+# from the gitignored .env in this directory (see .env.example). vm.sh passes it
+# with --env-file.
+services:
+  windows:
+    image: dockurr/windows
+    container_name: windows-vm
+    environment:
+      VERSION: "11"
+      BOOT_MODE: "windows_secure"
+      RAM_SIZE: "8G"
+      CPU_CORES: "2"
+      DISK_SIZE: "64G"
+      USERNAME: "sral"
+      PASSWORD: "${WINDOWS_PASSWORD:?set it in projects/windows-vm/.env}"
+      PROTECT: "Y"
+      TZ: "Europe/Dublin"
+      MAC: "02:4F:C1:30:33:09"
+      UUID: "7f5eec16-dea3-4754-8d6a-20d942d8b62d"
+      CPU_MODEL: "Skylake-Client-v3"
+      CPU_FLAGS: "-l3-cache,model=158,stepping=10,model-id=Intel(R)_Core(TM)_i7-8700_CPU_@_3.20GHz"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - 127.0.0.1:8006:8006
+      - 127.0.0.1:3389:3389/tcp
+      - 127.0.0.1:3389:3389/udp
+    volumes:
+      - /home/sral/.windows:/storage
+      - /home/sral/Windows:/shared
+    restart: "no"
+    stop_grace_period: 2m

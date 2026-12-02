@@ -1,1 +1,7 @@
-# nothing to ignore yet
+# nothing to ignore in config/, bin/, system/ — everything there is meant to be
+# committed and symlinked.
+
+# ...except the Windows-VM guest password. The compose file interpolates
+# $WINDOWS_PASSWORD so the repo (public) has no secret in it; the real value
+# lives in a local .env next to the compose file.
+.env

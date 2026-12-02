@@ -23,6 +23,7 @@ three-command NOPASSWD rule under `/usr/local/` and `/etc/`.
 | `config/tmux/oma-malleations.conf` | `~/.config/tmux/oma-malleations.conf` | My tmux deltas over the Omarchy default: `Ctrl+a` prefix, `Shift+arrow` window switching |
 | `config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | `~/.config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | Pins the sleep-lock unit's `PATH` so conda's `dbus-monitor` cannot shadow the system one — **temporary**, delete it once [issue #19331](https://github.com/omacom/omarchy/issues/19331) is fixed |
 | `system/` | `/etc/systemd/system/`, `/etc/modprobe.d/`, `/etc/sudoers.d/` | Guard unit, `fan_control=1` module option, NOPASSWD rule for the three fan commands (copied as root, never symlinked) |
+| `projects/windows-vm/` | – (nothing installed) | Tracked work, not a malleation: the pinned-CPU Windows 11 VM fork — `vm.sh` launcher, compose file, its own README and TODO |
 | `install.sh` | – | Idempotent symlink installer with backups; layers the tmux deltas onto the stock file and installs the fan-control root bits |
 
 Menu icons are Material Design glyphs from the Nerd Font the bar resolves
@@ -408,6 +409,32 @@ fluxfm --sync-playlist  # rewrite the all-channels playlist for the cliamp TUI
   `fluxfm.streamabc.net` (unknown slugs silently fall back to Berlin, so each
   slug was checked by its resolved stream id, not by HTTP 200).
 
+## Windows VM (`projects/windows-vm/`)
+
+Tracked here so the work has a history, but **not** a malleation: nothing is
+symlinked, `install.sh` ignores `projects/`, and it needs docker (root) to run.
+The VM itself is the one `omarchy-windows-vm` installed — same disk, same MAC,
+same SMBIOS serial — restarted with a fixed CPU model, a fixed SMBIOS UUID and
+Secure Boot + a vTPM 2.0, so Windows sees the same machine on every boot and
+(ideally) on every host.
+
+```bash
+cd ~/Develop/oma-malleations/projects/windows-vm
+./vm.sh launch      # up + RDP, auto-stop on close      ./vm.sh verify
+./vm.sh up|down|status|console|guest-info|rdp
+```
+
+The guest password is **not** in the repo: `docker-compose.yml` interpolates
+`$WINDOWS_PASSWORD` and the real value lives in a gitignored `.env` next to it
+(`chmod 600`). Copy the directory to another machine and recreate `.env` there.
+
+`README.md` in that directory is the full story: why the CPU reports an i7‑8700,
+what `windows_secure` does, activation notes, and the alternative for a **Windows
+11 Home** guest (libvirt + virt-manager + SPICE, no docker) if the existing
+unactivated Pro guest ever needs to become a personalised desktop.
+`TODO.md` holds the open decision — keep Pro unactivated versus build the Home VM
+versus buy a retail Pro key.
+
 ## Install
 
 ```bash
@@ -491,6 +518,11 @@ Omarchy-specific notes that matter more than the tooling:
    `system/...` file gets an `install` line (a root-owned copy, never a symlink,
    so a user-writable repo can never become root code).
 3. `./install.sh`, commit.
+
+Not everything worth tracking is a malleation. Work that installs nothing into
+`~/.config/` (a fork of an Omarchy script, a VM definition, notes) goes under
+`projects/<name>/` with its own README instead — `install.sh` never looks there,
+so nothing in `projects/` can affect a fresh `omarchy update`.
 
 Verified sources used while building this:
 

@@ -467,6 +467,12 @@ fluxfm --sync-playlist  # rewrite the all-channels playlist for the cliamp TUI
   new window, the Omarchy audio panel (MPRIS) updates in place.
 - Player not running → cliamp opens in a terminal on that station, using
   Omarchy's TUI app-id (`cliamp`) so it behaves like `SUPER + SHIFT + ALT + M`.
+- A fresh launch always passes `--low-power`. The stock visualizer repaints the
+  whole TUI at 20 fps and runs an FFT over every audio buffer: measured 12% of
+  one core with a 320 kbps stream, versus 0.8% idle. Only a launch can set the
+  flag, so a player that is already running keeps its mode — the live equivalent
+  is the TUI's settings row *visualizer → "Disable the visualizer to save CPU"*
+  (or `cliamp vis <mode>` for a cheaper animation).
 - Streaming URLs are the direct 320 kbps MP3s, verified against
   `fluxfm.streamabc.net` (unknown slugs silently fall back to Berlin, so each
   slug was checked by its resolved stream id, not by HTTP 200).

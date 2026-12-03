@@ -11,6 +11,12 @@
 # If cliamp is already running the station is switched over its IPC socket
 # (no new window). Otherwise cliamp is launched in a terminal with the station
 # playing, matching the Omarchy TUI window class "cliamp".
+#
+# A fresh launch always passes --low-power: the default visualizer redraws the
+# whole TUI at 20 fps and runs an FFT over every audio buffer, which measured
+# ~12% of a core on a 320 kbps stream. Only a launch can set it; a player that
+# is already running keeps whatever mode it started with (in the TUI: settings →
+# visualizer → "Disable the visualizer to save CPU").
 
 set -euo pipefail
 
@@ -102,5 +108,6 @@ if cliamp status >/dev/null 2>&1; then
 fi
 
 # Nothing running: start the TUI in a terminal with the station playing.
+# --low-power lowers the UI cadence and disables the visualizer.
 # omarchy-launch-tui passes argv through without a shell, so the URI is safe.
-exec omarchy-launch-tui --app-id=cliamp cliamp open "$uri"
+exec omarchy-launch-tui --app-id=cliamp cliamp --low-power open "$uri"

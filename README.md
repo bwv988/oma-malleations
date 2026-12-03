@@ -22,6 +22,7 @@ three-command NOPASSWD rule under `/usr/local/` and `/etc/`.
 | `config/omarchy/extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | `SUPER + SPACE` → **Run now**, **Run again**, **FluxFM** (one Enter), **FluxFM Channels** (15 stations) and **Fan control** |
 | `config/tmux/oma-malleations.conf` | `~/.config/tmux/oma-malleations.conf` | My tmux deltas over the Omarchy default: `Ctrl+a` prefix, `Shift+arrow` window switching |
 | `config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | `~/.config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | Pins the sleep-lock unit's `PATH` so conda's `dbus-monitor` cannot shadow the system one — **temporary**, delete it once [issue #19331](https://github.com/omacom/omarchy/issues/19331) is fixed |
+| `system/systemd/system-sleep/90-oma-malleations-bluetooth-reset` | `/usr/lib/systemd/system-sleep/90-oma-malleations-bluetooth-reset` | Resets the AX201 radio after a hibernate resume, which otherwise comes back wedged: Bluetooth cannot be switched on from the bar and nothing says why — see [Bluetooth after hibernation](#bluetooth-after-hibernation) |
 | `system/` | `/etc/systemd/system/`, `/etc/modprobe.d/`, `/etc/sudoers.d/` | Guard unit, `fan_control=1` module option, NOPASSWD rule for the three fan commands (copied as root, never symlinked) |
 | `projects/windows-vm/` | – (nothing installed) | Tracked work, not a malleation: the pinned-CPU Windows 11 VM fork — `vm.sh` launcher, compose file, its own README and TODO |
 | `install.sh` | – | Idempotent symlink installer with backups; layers the tmux deltas onto the stock file and installs the fan-control root bits |
@@ -393,6 +394,67 @@ asks for `/usr/bin/dbus-monitor` by absolute path. Once that ships: drop
 then `systemctl --user daemon-reload && systemctl --user restart omarchy-sleep-lock.service`
 and confirm the inhibitor is still listed.
 
+### Bluetooth after hibernation
+
+A hibernate resume leaves this machine's Intel AX201 (`8087:0026`, usb 3-10)
+with the USB device re-enumerated but the controller no longer answering HCI
+commands. BlueZ then still reports the adapter as `Powered: yes`, so nothing on
+the desktop side can tell, and the Bluetooth switch in the bar does nothing when
+clicked:
+
+- `omarchy-bluetooth-power on` starts with `rfkill unblock bluetooth`, a no-op on
+a radio that is already unblocked — it never re-probes the USB device;
+- its fallback, `bluetoothctl power on`, fails against a wedged chip and sends
+its output to `/dev/null`, so the switch just snaps back;
+- `omarchy-restart-bluetooth` (menu: *Update → Hardware → Bluetooth*) does not
+restart anything in Omarchy 4.5.0-3: it is a 7-line script that runs
+`rfkill unblock bluetooth` and `rfkill list bluetooth`. Also a no-op here.
+
+Evidence from 2026-12-03, after the 21:03:39 hibernate resume and eight useless
+clicks (`unblock` every time, never a `block`), then the recovery at 21:12:49:
+
+```
+Bluetooth: hci0: Opcode 0x0c1a failed: -110              (HCI command timeout)
+Bluetooth: hci0: Error when powering off device on rfkill (-110)
+Bluetooth: hci0: Failed usb_autopm_get_interface: -16    (EBUSY)
+Bluetooth: hci0: Firmware loaded in 2135810 usecs        (after block + unblock)
+```
+
+What recovers it by hand is a real down/up cycle of the radio, which drops and
+re-probes the USB device and reloads its firmware:
+
+```bash
+omarchy-bluetooth-power off && omarchy-bluetooth-power on
+```
+
+The hook does that automatically, on `hibernate` only, and only when the
+controller is actually broken — `Powered: yes` is a BlueZ cache, so it starts
+discovery as a real hardware probe and leaves a working adapter alone. A radio
+the user soft-blocked is left off. Every line carries the run's context, so two
+hibernate resumes in a row cannot be read as one:
+
+```bash
+journalctl -t oma-malleations-bluetooth -b
+# hibernate resume: adapter answered; nothing to do
+# hibernate resume: adapter did not come up with the resume; resetting the radio
+# hibernate resume: adapter back
+# hibernate resume: bluetooth is switched off (soft-blocked); leaving it alone
+```
+
+The PID in brackets is the run boundary; the hook writes at most two lines per
+resume and nothing outside `post`/`hibernate`.
+
+Test it without hibernating — power the adapter down (not blocked) and run the
+hook as systemd-sleep would:
+
+```bash
+bluetoothctl power off
+sudo /usr/lib/systemd/system-sleep/90-oma-malleations-bluetooth-reset post hibernate
+bluetoothctl show | grep Powered   # Powered: yes
+```
+
+A wedged controller must never fail a sleep cycle, so the hook always exits 0.
+
 ### FluxFM usage
 
 ```bash
@@ -569,3 +631,12 @@ Verified sources used while building this:
   every table unbound first, so the `?` popup reflects the snippet exactly —
   stale bindings included, which is why the replaced `C-Space` row is unbound.
   `tmux show-options -g prefix2` prints `None` when unset (stock sets `C-b`).
+- `man 8 systemd-sleep` (hooks run as `pre`/`post` with the sleep verb as `$2`,
+  from `/usr/lib/systemd/system-sleep/`, as root, with a bare `PATH`), and
+  `/usr/share/omarchy/bin/omarchy-bluetooth-power` — the soft block is the state,
+  `unblock` alone never re-probes the USB device, and its `bluetoothctl power on`
+  fallback discards its own error output.
+- `journalctl -b` around the 2026-12-03 21:03:39 resume from S4 (kernel HCI
+  timeouts, `usb 3-10` re-enumeration, firmware reload) and `bluetoothctl show`
+  `PowerState: off-blocked` versus BlueZ's cached `Powered:` value, which is why
+  the hook probes discovery rather than trusting the property.

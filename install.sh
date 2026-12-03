@@ -280,6 +280,17 @@ install_fancontrol_system() {
   fi
 }
 
+# The hibernate-resume Bluetooth reset. Root-owned because systemd-sleep runs
+# every /usr/lib/systemd/system-sleep/ hook as root; the repo file is only a
+# template that is copied, never linked (a user-writable file must not be able
+# to become root code at resume time).
+install_bluetooth_resume_system() {
+  local hook=90-oma-malleations-bluetooth-reset
+  printf '\nbluetooth: installing the hibernate-resume hook\n'
+  sudo_run install -Dm0755 "$repo/system/systemd/system-sleep/$hook" \
+    "/usr/lib/systemd/system-sleep/$hook"
+}
+
 show_status() {
   local dest fan_control tmux_conf
   for dest in "$HOME/.config/omarchy/extensions/omarchy-menu.jsonc" \
@@ -313,6 +324,8 @@ show_status() {
   show_installed "$repo/bin/fancontrol" "/usr/local/bin/fancontrol"
   show_installed "$repo/bin/fancontrol-root" "/usr/local/lib/oma-malleations/fancontrol-root"
   show_installed "$repo/system/systemd/fancontrol-guard.service" "/etc/systemd/system/fancontrol-guard.service"
+  show_installed "$repo/system/systemd/system-sleep/90-oma-malleations-bluetooth-reset" \
+    "/usr/lib/systemd/system-sleep/90-oma-malleations-bluetooth-reset"
   show_installed "$repo/system/modprobe.d/oma-malleations-fancontrol.conf" "/etc/modprobe.d/oma-malleations-fancontrol.conf"
   if sudo -n -l 2>/dev/null | grep -q '/usr/local/lib/oma-malleations/fancontrol-root'; then
     printf '%-52s (NOPASSWD rule active)\n' "/etc/sudoers.d/oma-malleations-fancontrol"
@@ -362,6 +375,8 @@ else
     fan_system_ok=0
     printf '\nwarning: fan control is not fully installed; the keybindings will report the problem.\n' >&2
   }
+  install_bluetooth_resume_system ||
+    printf '\nwarning: the Bluetooth hibernate-resume hook is not installed; Bluetooth may\ncome back wedged and unmovable after a hibernate resume.\n' >&2
 fi
 
 if ((!dry_run)); then

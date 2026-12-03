@@ -1,0 +1,106 @@
+#!/bin/bash
+# oma-malleations: reset a Bluetooth controller that a hibernate resume wedged.
+#
+# The AX201 in this machine (8087:0026 on usb 3-10) comes back from S4 with the
+# USB device re-enumerated but the controller no longer answering HCI commands.
+# BlueZ keeps reporting the adapter as Powered: yes, so nothing on the desktop
+# side can tell: the bar asks omarchy-bluetooth-power for "on", that runs
+# `rfkill unblock bluetooth` — a no-op on a radio that is already unblocked —
+# then `bluetoothctl power on`, whose failure goes to /dev/null. The switch
+# never moves and every further click repeats the same nothing.
+#
+# Only a down/up cycle of the radio forces the USB device to be dropped and
+# re-probed, which reloads the chip's firmware and brings it back. From the
+# 2026-12-03 hibernate resume at 21:03:39 and the recovery at 21:12:49:
+#
+#   Bluetooth: hci0: Opcode 0x0c1a failed: -110              (HCI command timeout)
+#   Bluetooth: hci0: Error when powering off device on rfkill (-110)
+#   Bluetooth: hci0: Failed usb_autopm_get_interface: -16    (EBUSY)
+#   Bluetooth: hci0: Firmware loaded in 2135810 usecs        (after block + unblock)
+#
+# systemd-sleep runs this as: 90-oma-malleations-bluetooth-reset post hibernate
+#
+# Only hibernate is handled. Plain suspend has not shown the problem here, and a
+# needless reset would drop the connections that the resume just restored.
+#
+# Always exits 0: a wedged controller must never turn a sleep cycle into a
+# failed unit. What it decided lands in the journal under the tag
+# oma-malleations-bluetooth, so:
+#
+#   journalctl -t oma-malleations-bluetooth -b
+
+# One prefix on every line, so a run is recognisable in the journal: the hook
+# writes nothing else and consecutive hibernate resumes otherwise read as one
+# story (the PID is the only run boundary — logger adds it).
+log() { logger -t oma-malleations-bluetooth -- "hibernate resume: $*"; }
+
+# systemd-sleep calls every hook twice: pre (before sleeping) and post (after
+# waking), with the sleep verb as the second argument.
+[[ ${1:-} == post ]] || exit 0
+
+case ${2:-} in
+  hibernate | suspend-then-hibernate) ;;
+  *) exit 0 ;;
+esac
+
+# rfkill lives in /usr/bin (util-linux also ships a /usr/sbin copy); systemd-sleep
+# gives hooks a bare PATH, so do not rely on it.
+RFKILL=/usr/bin/rfkill
+[[ -x $RFKILL ]] || RFKILL=/usr/sbin/rfkill
+[[ -x $RFKILL ]] || {
+  log "rfkill not found; leaving Bluetooth alone"
+  exit 0
+}
+
+blocked() {
+  "$RFKILL" list bluetooth 2>/dev/null | grep -q 'Soft blocked: yes'
+}
+
+powered() {
+  timeout 3s bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'
+}
+
+# BlueZ's Powered property is a cache: it can say yes for a dead controller, so
+# ask the hardware. Starting discovery sends real HCI commands; a wedged chip
+# times out instead of answering, and a live one prints "Discovery started".
+answers() {
+  local out
+  out=$(timeout 8s bluetoothctl --timeout 4 scan on 2>&1) || return 1
+  [[ $out == *"Discovery started"* ]]
+}
+
+if blocked; then
+  log "bluetooth is switched off (soft-blocked); leaving it alone"
+  exit 0
+fi
+
+# Let the kernel finish re-probing the USB device before deciding anything.
+sleep 2
+
+if powered; then
+  if answers; then
+    log "adapter answered; nothing to do"
+    exit 0
+  fi
+  log "adapter is powered but does not answer; resetting the radio"
+else
+  log "adapter did not come up with the resume; resetting the radio"
+fi
+
+# The radio is the state, per omarchy-bluetooth-power: a soft block is what
+# "Bluetooth off" means here. block + unblock is the only thing that makes the
+# USB device drop and re-probe, which is what reloads the firmware.
+"$RFKILL" block bluetooth
+sleep 1
+"$RFKILL" unblock bluetooth
+
+for _ in {1..20}; do
+  if powered; then
+    log "adapter back"
+    exit 0
+  fi
+  sleep 0.5
+done
+
+log "adapter still down after the reset; a reboot is needed to get Bluetooth back"
+exit 0

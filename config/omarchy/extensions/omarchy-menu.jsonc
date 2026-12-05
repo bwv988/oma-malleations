@@ -5,6 +5,59 @@
   //
   // Dotted ids imply the hierarchy; `action` runs through `bash -lc`, so
   // ~/.local/bin/fluxfm is on PATH.
+  //
+  // ORDER. The shell parses the stock menu first, then this file on top of it
+  // (Menu.qml → MenuModel.mergeMenuSources). An id that already exists keeps
+  // its STOCK position and only its fields are replaced; ids unique to this
+  // file are appended after every stock row. Rows render in exactly that
+  // order, so a new row cannot be slipped between stock rows — the only way
+  // to occupy a stock slot is to take over that slot's id. The two slots
+  // under About do that:
+  //
+  //   slot 9  `about`  → FluxFM          (About itself is gone)
+  //   slot 10 `system` → FluxFM Channels  (the System submenu moved to `power`)
+  //
+  // Two consequences, both deliberate:
+  //   * `omarchy menu summon system` now opens FluxFM Channels. The System
+  //     route is `power` (it also keeps the stock `power-menu` alias), and
+  //     ~/.config/hypr/bindings.lua repoints SUPER + ESCAPE / XF86PowerOff.
+  //   * A stock `system.*` row added by a future Omarchy update would show up
+  //     inside FluxFM Channels until it gets re-parented here like the seven
+  //     power rows below.
+
+  // Slot 9 (About's place, About removed): one Enter plays FluxFM Berlin,
+  // switching station if cliamp is already playing.
+  "about": {
+    "icon": "󰐹",
+    "label": "FluxFM",
+    "description": "Play FluxFM Berlin in cliamp",
+    "aliases": ["fluxfm"],
+    "action": "fluxfm berlin"
+  },
+
+  // Slot 10 (System's old place): everything else FluxFM broadcasts, one row
+  // per channel. The row ids stay `fluxfm-channels.*`; only their parent moves.
+  "system": {
+    "icon": "󰐻",
+    "label": "FluxFM Channels",
+    "description": "15 FluxFM streams · cliamp",
+    "aliases": ["fluxfm-channels"]
+  },
+  "fluxfm-channels.berlin": { "icon": "󰎇", "label": "FluxFM Berlin", "description": "24/7 · live", "parent": "system", "action": "fluxfm berlin" },
+  "fluxfm-channels.alternative": { "icon": "󰎇", "label": "FluxFM Alternative", "parent": "system", "action": "fluxfm alternative" },
+  "fluxfm-channels.60s": { "icon": "󰎇", "label": "FluxFM 60s", "parent": "system", "action": "fluxfm 60s" },
+  "fluxfm-channels.70s": { "icon": "󰎇", "label": "FluxFM 70s", "parent": "system", "action": "fluxfm 70s" },
+  "fluxfm-channels.80s": { "icon": "󰎇", "label": "FluxFM 80s", "parent": "system", "action": "fluxfm 80s" },
+  "fluxfm-channels.chillhop": { "icon": "󰎇", "label": "FluxFM ChillHop", "parent": "system", "action": "fluxfm chillhop" },
+  "fluxfm-channels.chillout": { "icon": "󰎇", "label": "FluxFM Chillout", "parent": "system", "action": "fluxfm chillout" },
+  "fluxfm-channels.indie-disco": { "icon": "󰎇", "label": "FluxFM Indie Disco", "parent": "system", "action": "fluxfm indie-disco" },
+  "fluxfm-channels.clubsandwich": { "icon": "󰎇", "label": "FluxFM Clubsandwich", "parent": "system", "action": "fluxfm clubsandwich" },
+  "fluxfm-channels.sound-of-berlin": { "icon": "󰎇", "label": "FluxFM Sound of Berlin", "parent": "system", "action": "fluxfm sound-of-berlin" },
+  "fluxfm-channels.elektro": { "icon": "󰎇", "label": "FluxFM Elektro", "parent": "system", "action": "fluxfm elektro" },
+  "fluxfm-channels.kompensator": { "icon": "󰎇", "label": "FluxFM FluxKompensator", "parent": "system", "action": "fluxfm kompensator" },
+  "fluxfm-channels.pop": { "icon": "󰎇", "label": "FluxFM Pop Radio", "parent": "system", "action": "fluxfm pop" },
+  "fluxfm-channels.kinder": { "icon": "󰎇", "label": "FluxFM Kinder", "parent": "system", "action": "fluxfm kinder" },
+  "fluxfm-channels.new-yorker": { "icon": "󰎇", "label": "FluxFM New Yorker Instore", "parent": "system", "action": "fluxfm new-yorker" },
 
   // The run box (SUPER + R) and its remembered-commands picker (SUPER + SHIFT + R).
   // Typing a command here does the same thing: it runs detached and the box
@@ -22,39 +75,28 @@
     "action": "omarun --history"
   },
 
-  // One Enter: launch cliamp on FluxFM Berlin (switches station if it is
-  // already playing).
-  "fluxfm": {
-    "icon": "󰐹",
-    "label": "FluxFM",
-    "description": "Play FluxFM Berlin in cliamp",
-    "action": "fluxfm berlin"
+  // The stock System submenu, at the bottom of the menu instead of slot 10.
+  // Each row is a verbatim copy of the stock one (an override REPLACES a stock
+  // row field-for-field, so a partial one would blank the icon, label, action
+  // and guards) plus `parent: "power"` to move it under the new heading. That
+  // means these seven track the stock text themselves: if an Omarchy update
+  // changes them, re-copy from
+  // /usr/share/omarchy/default/omarchy/omarchy-menu.jsonc.
+  "power": {
+    "icon": "",
+    "label": "System",
+    "aliases": ["power-menu"]
   },
+  "system.screensaver": { "icon": "󱄄", "label": "Screensaver", "parent": "power", "action": "omarchy-launch-screensaver force" },
+  "system.lock": { "icon": "", "label": "Lock", "parent": "power", "action": "omarchy-system-lock" },
+  "system.suspend": { "icon": "󰒲", "label": "Suspend", "parent": "power", "when": "! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled", "action": "systemctl suspend" },
+  "system.hibernate": { "icon": "󰤁", "label": "Hibernate", "parent": "power", "when": "omarchy-hibernation-available && ! omarchy-sleep-disabled", "action": "systemctl hibernate" },
+  "system.logout": { "icon": "󰍃", "label": "Logout", "parent": "power", "action": "omarchy-system logout" },
+  "system.reboot": { "icon": "󰜉", "label": "Reboot", "parent": "power", "action": "omarchy-system reboot" },
+  "system.shutdown": { "icon": "󰐥", "label": "Shutdown", "parent": "power", "action": "omarchy-system shutdown" },
 
-  // Everything else FluxFM broadcasts, one row per channel.
-  "fluxfm-channels": {
-    "icon": "󰐻",
-    "label": "FluxFM Channels",
-    "description": "15 FluxFM streams · cliamp"
-  },
-  "fluxfm-channels.berlin": { "icon": "󰎇", "label": "FluxFM Berlin", "description": "24/7 · live", "action": "fluxfm berlin" },
-  "fluxfm-channels.alternative": { "icon": "󰎇", "label": "FluxFM Alternative", "action": "fluxfm alternative" },
-  "fluxfm-channels.60s": { "icon": "󰎇", "label": "FluxFM 60s", "action": "fluxfm 60s" },
-  "fluxfm-channels.70s": { "icon": "󰎇", "label": "FluxFM 70s", "action": "fluxfm 70s" },
-  "fluxfm-channels.80s": { "icon": "󰎇", "label": "FluxFM 80s", "action": "fluxfm 80s" },
-  "fluxfm-channels.chillhop": { "icon": "󰎇", "label": "FluxFM ChillHop", "action": "fluxfm chillhop" },
-  "fluxfm-channels.chillout": { "icon": "󰎇", "label": "FluxFM Chillout", "action": "fluxfm chillout" },
-  "fluxfm-channels.indie-disco": { "icon": "󰎇", "label": "FluxFM Indie Disco", "action": "fluxfm indie-disco" },
-  "fluxfm-channels.clubsandwich": { "icon": "󰎇", "label": "FluxFM Clubsandwich", "action": "fluxfm clubsandwich" },
-  "fluxfm-channels.sound-of-berlin": { "icon": "󰎇", "label": "FluxFM Sound of Berlin", "action": "fluxfm sound-of-berlin" },
-  "fluxfm-channels.elektro": { "icon": "󰎇", "label": "FluxFM Elektro", "action": "fluxfm elektro" },
-  "fluxfm-channels.kompensator": { "icon": "󰎇", "label": "FluxFM FluxKompensator", "action": "fluxfm kompensator" },
-  "fluxfm-channels.pop": { "icon": "󰎇", "label": "FluxFM Pop Radio", "action": "fluxfm pop" },
-  "fluxfm-channels.kinder": { "icon": "󰎇", "label": "FluxFM Kinder", "action": "fluxfm kinder" },
-  "fluxfm-channels.new-yorker": { "icon": "󰎇", "label": "FluxFM New Yorker Instore", "action": "fluxfm new-yorker" },
-
-  // ThinkPad fan control. The absolute path keeps these rows from ever running
-  // /usr/bin/fancontrol, which is lm_sensors' different tool.
+  // ThinkPad fan control, directly under System. The absolute path keeps these
+  // rows from ever running /usr/bin/fancontrol, which is lm_sensors' tool.
   "fan": {
     "icon": "󰈐",
     "label": "Fan control",

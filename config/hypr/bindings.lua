@@ -34,6 +34,13 @@
 o.bind("SUPER + R", "Run now", "omarun")
 o.bind("SUPER + SHIFT + R", "Run again", "omarun --history")
 
+-- The menu's About/System slots now hold FluxFM and FluxFM Channels (see
+-- config/omarchy/extensions/omarchy-menu.jsonc), so the stock System submenu
+-- lives at route "power" instead of "system". Point the two stock system-menu
+-- keys at it; without this they would open the FluxFM channel list.
+o.rebind("SUPER + ESCAPE", "System menu", { menu = "power" })
+o.rebind("XF86PowerOff", "Power menu", { menu = "power" }, { locked = true })
+
 -- Fan control (~/Develop/oma-malleations, /usr/local/bin/fancontrol). Every
 -- simpler SUPER+modifier+EQUAL/MINUS combination is already Omarchy's window
 -- resize, so the free symmetric +/- pair is SUPER + CTRL + ALT + EQUAL/MINUS.

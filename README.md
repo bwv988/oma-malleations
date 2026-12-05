@@ -18,8 +18,8 @@ three-command NOPASSWD rule under `/usr/local/` and `/etc/`.
 | `bin/winapp` | `~/.local/bin/winapp` | Runs any Windows `.exe` on Proton through `umu-run` + GE-Proton, no wine needed: register an app once (`winapp sol <exe>`), then just `winapp sol` |
 | `bin/fancontrol` | `/usr/local/bin/fancontrol` | ThinkPad fan speed from `SUPER + CTRL + ALT + EQUAL` / `MINUS`, with a temperature floor and auto fallback |
 | `bin/fancontrol-root` | `/usr/local/lib/oma-malleations/fancontrol-root` | Root half: the only thing allowed to write `/proc/acpi/ibm/fan` |
-| `config/hypr/bindings.lua` | `~/.config/hypr/bindings.lua` | `SUPER + R` → Run now, `SUPER + SHIFT + R` → Run again, `CTRL + ALT + LEFT` / `RIGHT` → previous / next desktop, and the fan keys |
-| `config/omarchy/extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | `SUPER + SPACE` → **Run now**, **Run again**, **FluxFM** (one Enter), **FluxFM Channels** (15 stations) and **Fan control** |
+| `config/hypr/bindings.lua` | `~/.config/hypr/bindings.lua` | `SUPER + R` → Run now, `SUPER + SHIFT + R` → Run again, `SUPER + ESCAPE` → System menu, `CTRL + ALT + LEFT` / `RIGHT` → previous / next desktop, and the fan keys |
+| `config/omarchy/extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | `SUPER + SPACE` → **FluxFM** (one Enter) and **FluxFM Channels** (15 stations) in the stock About/System slots, then **Run now**, **Run again**, **System** and **Fan control** |
 | `config/tmux/oma-malleations.conf` | `~/.config/tmux/oma-malleations.conf` | My tmux deltas over the Omarchy default: `Ctrl+a` prefix, `Shift+arrow` window switching |
 | `config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | `~/.config/systemd/user/omarchy-sleep-lock.service.d/10-conda-path.conf` | Pins the sleep-lock unit's `PATH` so conda's `dbus-monitor` cannot shadow the system one — **temporary**, delete it once [issue #19331](https://github.com/omacom/omarchy/issues/19331) is fixed |
 | `system/systemd/system-sleep/90-oma-malleations-bluetooth-reset` | `/usr/lib/systemd/system-sleep/90-oma-malleations-bluetooth-reset` | Resets the AX201 radio after a hibernate resume, which otherwise comes back wedged: Bluetooth cannot be switched on from the bar and nothing says why — see [Bluetooth after hibernation](#bluetooth-after-hibernation) |
@@ -34,6 +34,26 @@ U+F0387 on each channel, `md-run_fast` U+F046E on **Run now**, `md-history`
 U+F02DA on **Run again**, and `md-fan` U+F0210 on the **Fan control** rows.
 Checked with `fc-list ':charset=f0439'`, `fc-list ':charset=f0210'` and the
 font's own glyph names — not guessed, so no tofu boxes.
+
+Menu order is not free: the shell parses the stock menu, then this file on top,
+and an id that already exists keeps the **stock** position while ids unique to
+this file append after every stock row. So a row can only sit in a stock slot
+by taking over that slot's id. The root menu is therefore:
+
+```
+Apps Learn Appearance Trigger Setup Install Remove Update
+FluxFM (slot 9: `about`, About removed)  FluxFM Channels (slot 10: `system`)
+Run now  Run again  System (was slot 10, now id `power`)  Fan control
+```
+
+Two things follow. The System submenu answers to route `power` now, so
+`SUPER + ESCAPE` / `XF86PowerOff` are rebound in `bindings.lua` and
+`omarchy menu summon system` opens the channel list; and its seven rows are
+verbatim copies of the stock ones (an override replaces a stock row
+field-for-field, so a bare `parent` would blank their icons, actions and
+`suspend`/`hibernate` guards) — re-copy them if an update changes them. A stock
+`system.*` row added by a future update would land inside **FluxFM Channels**
+until it gets the same treatment.
 
 ### tmux
 

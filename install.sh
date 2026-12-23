@@ -67,6 +67,28 @@ sudo_run() {
   fi
 }
 
+# Hardware detection: some pieces are only correct on specific machines.
+is_thinkpad() {
+  local family name
+  family=$(cat /sys/class/dmi/id/product_family 2>/dev/null || true)
+  name=$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)
+  case "$family $name" in
+    *ThinkPad*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+has_intel_ax201_bluetooth() {
+  local modalias
+  for modalias in /sys/class/bluetooth/hci*/device/modalias; do
+    [[ -f $modalias ]] || continue
+    if grep -iqE 'usb:v8087p0026' "$modalias" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # stash <destination>: move a real file or symlink into this run's backup dir.
 stash() {
   local dest=$1 rel
@@ -358,6 +380,11 @@ link "bin/fluxfm" "$HOME/.local/bin/fluxfm"
 link "bin/omarun" "$HOME/.local/bin/omarun"
 link "bin/winapp" "$HOME/.local/bin/winapp"
 link "config/hypr/bindings.lua" "$HOME/.config/hypr/bindings.lua"
+# gestures: 4-finger swipe switches workspaces, macOS-style. The file is
+# symlinked like the others, and hyprland.lua is made to require it last so
+# it overrides the Omarchy defaults.
+link "config/hypr/gestures.lua" "$HOME/.config/hypr/gestures.lua"
+layer "hypr/hyprland.lua" 'require("hypr.gestures")'
 # tmux: the snippet holds only the deltas, the stock file just sources it.
 link "config/tmux/oma-malleations.conf" "$HOME/.config/tmux/oma-malleations.conf"
 layer "tmux/tmux.conf" "source-file ~/.config/tmux/oma-malleations.conf"
@@ -371,12 +398,23 @@ if ((user_only)); then
   fan_system_ok=0
   printf '\nskipping the root-owned fan-control pieces (--user-only)\n'
 else
-  install_fancontrol_system || {
+  if is_thinkpad; then
+    install_fancontrol_system || {
+      fan_system_ok=0
+      printf '\nwarning: fan control is not fully installed; the keybindings will report the problem.\n' >&2
+    }
+  else
     fan_system_ok=0
-    printf '\nwarning: fan control is not fully installed; the keybindings will report the problem.\n' >&2
-  }
-  install_bluetooth_resume_system ||
-    printf '\nwarning: the Bluetooth hibernate-resume hook is not installed; Bluetooth may\ncome back wedged and unmovable after a hibernate resume.\n' >&2
+    printf '\nfancontrol: skipping ThinkPad-specific fan control (not a ThinkPad)\n'
+    printf 'The fan-control menu rows and keybindings will report a clean error if used.\n'
+  fi
+
+  if has_intel_ax201_bluetooth; then
+    install_bluetooth_resume_system ||
+      printf '\nwarning: the Bluetooth hibernate-resume hook is not installed; Bluetooth may\ncome back wedged and unmovable after a hibernate resume.\n' >&2
+  else
+    printf '\nbluetooth: skipping hibernate-resume hook (Intel AX201 8087:0026 not detected)\n'
+  fi
 fi
 
 if ((!dry_run)); then
@@ -404,8 +442,14 @@ if ((!dry_run)); then
   # sleep-lock: a user-unit drop-in only counts once the manager re-reads it.
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   systemctl --user try-restart omarchy-sleep-lock.service >/dev/null 2>&1 || true
-  if ((!fan_system_ok)); then
-    printf '\nDone (user files only). Fan control is not fully installed; run ./install.sh without --user-only.\n'
+  if ((user_only)); then
+    printf '\nDone (user files only).\n'
+  elif ((!fan_system_ok)); then
+    if is_thinkpad; then
+      printf '\nDone. User files installed; fan control is not fully installed (see warnings above).\n'
+    else
+      printf '\nDone. User files installed; ThinkPad fan control skipped on this hardware.\n'
+    fi
   else
     printf '\nDone. SUPER + R runs, SUPER + SHIFT + R runs again, tmux is on CTRL + A.\n'
     printf 'Fan: SUPER + CTRL + ALT + EQUAL faster, SUPER + CTRL + ALT + MINUS slower, SUPER + CTRL + ALT + 0 auto.\n'

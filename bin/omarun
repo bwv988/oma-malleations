@@ -121,7 +121,10 @@ terminal_app() { # <program name>
 
 spawn() { # <program> [args...]
   mkdir -p "$state"
-  setsid --fork "$@" >>"$log_file" 2>&1 </dev/null
+  # Never let a launched program inherit the prompt's lock fd (9): it would
+  # hold prompt.lock until it exits, so every later SUPER + R would take the
+  # "a box is already open" branch and close the menu instead of opening it.
+  setsid --fork "$@" >>"$log_file" 2>&1 </dev/null 9>&-
 }
 
 run_line() { # <line as typed>
@@ -236,11 +239,13 @@ if [[ $mode == history ]]; then
     options+=("$glyph_history"$'\t'"$entry")
   done < <(recent)
   if (( ${#options[@]} )); then
-    line=$(omarchy-menu-select "Run again" "${options[@]}" -- --width "$width" 2>/dev/null) || exit 0
+    line=$(omarchy-menu-select "Run again" "${options[@]}" -- --width "$width" 9>&- 2>/dev/null) || exit 0
+    exec 9>&-
     run_line "$line"
     exit $?
   fi
 fi
 
-line=$(omarchy-menu-input "Run" --width "$width" 2>/dev/null) || exit 0
+line=$(omarchy-menu-input "Run" --width "$width" 9>&- 2>/dev/null) || exit 0
+exec 9>&-
 run_line "$line"
